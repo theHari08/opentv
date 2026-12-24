@@ -135,4 +135,12 @@ class SourceUrlTest {
         assertThat(SourceRepository.normaliseUrl("http://example.com:8080/?username=u", SourceKind.XTREAM))
             .isEqualTo("http://example.com:8080")
     }
+
+    @Test
+    fun `the options on a playlist address are kept`() {
+        val base = "https://tv.example.com/playlist.m3u"
+        for (options in listOf("q=high", "c=split", "c=language&l=Hindi,Kannada,Marathi&sub=hide", "sg=Educational,Lifestyle")) {
+            assertThat(SourceRepository.normaliseUrl(" $base?$options ", SourceKind.M3U)).isEqualTo("$base?$options")
+        }
+    }
 }

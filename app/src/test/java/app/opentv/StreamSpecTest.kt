@@ -111,6 +111,31 @@ class StreamSpecTest {
         assertThat(channels[1].streamUrl).isEqualTo("https://tv.example.com/live/182.m3u8")
     }
 
+    /** `playlist.m3u?q=high` puts the quality on the stream, and on the licence address as well. */
+    @Test
+    fun `a JioTV Go playlist with a quality keeps it on the stream and the licence`() {
+        val playlist = """
+            #EXTM3U
+            #EXTINF:-1 tvg-id="143" tvg-name="Some News" group-title="News - English", Some News
+            #KODIPROP:inputstream.adaptive.manifest_type=mpd
+            #KODIPROP:inputstream.adaptive.license_type=com.widevine.alpha
+            #KODIPROP:inputstream.adaptive.license_key=https://tv.example.com/live/key/143?q=high
+            https://tv.example.com/live/mpd/143?q=high
+            #EXTINF:-1 tvg-id="182" tvg-name="Other News" group-title="", Other News
+            https://tv.example.com/live/high/182.m3u8
+        """.trimIndent()
+
+        val channels = M3uParser.parse(playlist, sourceId = 1).channels
+        val spec = StreamSpec.parse(channels[0].streamUrl)
+
+        assertThat(spec.url).isEqualTo("https://tv.example.com/live/mpd/143?q=high")
+        assertThat(spec.licenseUrl).isEqualTo("https://tv.example.com/live/key/143?q=high")
+        assertThat(spec.manifestType).isEqualTo("mpd")
+        assertThat(channels[0].categoryId).isEqualTo("News - English")
+        assertThat(channels[1].streamUrl).isEqualTo("https://tv.example.com/live/high/182.m3u8")
+        assertThat(channels[1].categoryId).isNull()
+    }
+
     @Test
     fun `a manifest type that says nothing new leaves the URL as it was`() {
         fun urlOf(type: String, url: String) = M3uParser.parse(
