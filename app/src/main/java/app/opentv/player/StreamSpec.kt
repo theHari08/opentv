@@ -15,8 +15,8 @@ import java.net.URLEncoder
  * the DRM licence.
  *
  * Stored as one string in Kodi's own form — `url|Name=value&Name2=value` — which plenty of
- * playlists already use for headers, so a channel row needs no extra columns. The licence rides
- * along under two OpenTV-specific names, read from a playlist's `#KODIPROP` lines.
+ * playlists already use for headers, so a channel row needs no extra columns. The licence, and the
+ * kind of manifest, ride along under OpenTV-specific names, read from a playlist's `#KODIPROP` lines.
  *
  * Everything that opens a channel's stream goes through [parse], so a header or a key never
  * leaks into a URL that is fetched as-is.
@@ -31,6 +31,8 @@ data class StreamSpec(
      * ClearKey keys: `kid:key[,kid:key]` in hex, a JSON key set, or a `data:` URI holding one.
      */
     val licenseKey: String? = null,
+    /** What the playlist says is at [url], as Kodi names it (`mpd`), when the address doesn't show it. */
+    val manifestType: String? = null,
 ) {
     val isClearKey: Boolean get() = licenseType.equals("clearkey", ignoreCase = true) ||
         licenseType.equals("org.w3.clearkey", ignoreCase = true)
@@ -70,6 +72,7 @@ data class StreamSpec(
             headers.forEach { (k, v) -> add(enc(k) + "=" + enc(v)) }
             licenseType?.let { add("$LICENSE_TYPE=" + enc(it)) }
             licenseKey?.let { add("$LICENSE_KEY=" + enc(it)) }
+            manifestType?.let { add("$MANIFEST_TYPE=" + enc(it)) }
         }
         return if (extras.isEmpty()) url else url + "|" + extras.joinToString("&")
     }
@@ -96,6 +99,7 @@ data class StreamSpec(
     companion object {
         const val LICENSE_TYPE = "opentv-license-type"
         const val LICENSE_KEY = "opentv-license-key"
+        const val MANIFEST_TYPE = "opentv-manifest-type"
 
         fun parse(raw: String): StreamSpec {
             val bar = raw.indexOf('|')
@@ -104,6 +108,7 @@ data class StreamSpec(
             val headers = LinkedHashMap<String, String>()
             var licenseType: String? = null
             var licenseKey: String? = null
+            var manifestType: String? = null
             raw.substring(bar + 1).split('&').forEach { pair ->
                 val eq = pair.indexOf('=')
                 if (eq <= 0) return@forEach
@@ -112,10 +117,11 @@ data class StreamSpec(
                 when {
                     name.equals(LICENSE_TYPE, true) -> licenseType = value
                     name.equals(LICENSE_KEY, true) -> licenseKey = value
+                    name.equals(MANIFEST_TYPE, true) -> manifestType = value
                     name.isNotEmpty() -> headers[name] = value
                 }
             }
-            return StreamSpec(url, headers, licenseType, licenseKey)
+            return StreamSpec(url, headers, licenseType, licenseKey, manifestType)
         }
 
         /** Kodi's `Name=value&Name2=value` header list (inputstream.adaptive.stream_headers). */

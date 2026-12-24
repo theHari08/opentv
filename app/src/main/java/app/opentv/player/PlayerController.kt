@@ -666,10 +666,11 @@ class PlayerController(
             val mediaItem = MediaItem.Builder()
                 .setUri(spec.url)
                 .apply {
-                    // Declared when the address says HLS without ending in `.m3u8`, or after it
-                    // failed as a plain file; otherwise Media3 works it out from the address.
+                    // Declared when the address says HLS without ending in `.m3u8`, when the playlist
+                    // says DASH, or after it failed as a plain file; otherwise Media3 works it out
+                    // from the address.
                     val mimeType = if (hlsFallbackUrl == request.url) MimeTypes.APPLICATION_M3U8
-                    else StreamFormat.declaredMimeType(spec.url)
+                    else StreamFormat.declaredMimeType(spec.url, spec.manifestType)
                     mimeType?.let(::setMimeType)
                     drmConfigurationFor(spec)?.let(::setDrmConfiguration)
                     if (spec.isClearKey && !spec.licenseIsUrl) spec.clearKeyJson()?.let { setTag(ClearKeySet(it)) }

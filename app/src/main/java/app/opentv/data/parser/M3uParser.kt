@@ -7,6 +7,7 @@ package app.opentv.data.parser
 
 import app.opentv.data.model.Channel
 import app.opentv.data.model.ChannelNumber
+import app.opentv.player.StreamFormat
 import app.opentv.player.StreamSpec
 import java.io.BufferedReader
 import java.io.InputStream
@@ -52,10 +53,12 @@ object M3uParser {
         // Playlist-wide catch-up defaults, from the #EXTM3U header (Kodi reads them there too).
         var catchupDefaults = CatchupDefaults()
         // #EXTVLCOPT / #EXTHTTP / #KODIPROP lines that apply to the next URL: request headers and,
-        // for protected channels, the DRM licence. JioTV-style playlists need all three. (#13)
+        // for protected channels, the DRM licence and the kind of manifest. JioTV-style playlists
+        // need all of them. (#13)
         var pendingHeaders = LinkedHashMap<String, String>()
         var pendingLicenseType: String? = null
         var pendingLicenseKey: String? = null
+        var pendingManifestType: String? = null
         var index = 0
 
         reader.forEachLine { rawLine ->
@@ -102,6 +105,7 @@ object M3uParser {
                     when (name) {
                         "inputstream.adaptive.license_type" -> pendingLicenseType = value
                         "inputstream.adaptive.license_key" -> pendingLicenseKey = value
+                        "inputstream.adaptive.manifest_type" -> pendingManifestType = value
                         "inputstream.adaptive.stream_headers", "inputstream.adaptive.common_headers",
                         "inputstream.adaptive.manifest_headers" ->
                             pendingHeaders.putAll(StreamSpec.parseHeaderList(value))
@@ -185,7 +189,9 @@ object M3uParser {
                                 catchupCorrectionSecs = tags?.correctionSecs ?: 0,
                                 number = pendingNumber?.major,
                                 numberMinor = pendingNumber?.minor,
-                                streamUrl = withPlaybackExtras(line, pendingHeaders, pendingLicenseType, pendingLicenseKey),
+                                streamUrl = withPlaybackExtras(
+                                    line, pendingHeaders, pendingLicenseType, pendingLicenseKey, pendingManifestType,
+                                ),
                                 sortIndex = index++,
                                 radio = RadioMarks.isRadioAttribute(attributes["radio"]),
                             )
@@ -198,6 +204,7 @@ object M3uParser {
                     pendingHeaders = LinkedHashMap()
                     pendingLicenseType = null
                     pendingLicenseKey = null
+                    pendingManifestType = null
                 }
             }
         }
@@ -208,19 +215,25 @@ object M3uParser {
     /**
      * The URL with the headers and licence the playlist gave it, in Kodi's `url|Name=value` form
      * (see [StreamSpec]). Headers already on the URL are kept; the playlist's own lines win.
+     * The kind of manifest is only kept where it tells the player something: DASH, at an address
+     * that doesn't end in `.mpd`.
      */
     private fun withPlaybackExtras(
         line: String,
         headers: Map<String, String>,
         licenseType: String?,
         licenseKey: String?,
+        manifestType: String?,
     ): String {
-        if (headers.isEmpty() && licenseType == null && licenseKey == null) return line
+        val isDash = manifestType.equals(StreamFormat.MANIFEST_DASH, ignoreCase = true)
+        if (headers.isEmpty() && licenseType == null && licenseKey == null && !isDash) return line
         val existing = StreamSpec.parse(line)
+        val showsDash = existing.url.substringBefore('#').substringBefore('?').endsWith(".mpd", ignoreCase = true)
         return existing.copy(
             headers = existing.headers + headers,
             licenseType = licenseType ?: existing.licenseType,
             licenseKey = licenseKey ?: existing.licenseKey,
+            manifestType = StreamFormat.MANIFEST_DASH.takeIf { isDash && !showsDash } ?: existing.manifestType,
         ).encode()
     }
 

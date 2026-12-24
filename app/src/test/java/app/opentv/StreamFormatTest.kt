@@ -39,6 +39,16 @@ class StreamFormatTest {
     }
 
     @Test
+    fun `DASH is declared when the playlist says so and the address doesn't say HLS`() {
+        assertThat(StreamFormat.declaredMimeType("http://h/live/mpd/143", "mpd")).isEqualTo(MimeTypes.APPLICATION_MPD)
+        assertThat(StreamFormat.declaredMimeType("http://h/live/mpd/143", "MPD")).isEqualTo(MimeTypes.APPLICATION_MPD)
+        assertThat(StreamFormat.declaredMimeType("http://h/live/1.m3u8", "mpd")).isEqualTo(MimeTypes.APPLICATION_M3U8)
+        assertThat(StreamFormat.declaredMimeType("http://h/live/mpd/143")).isNull()
+        assertThat(StreamFormat.declaredMimeType("http://h/play?id=1", "hls")).isNull()
+        assertThat(StreamFormat.declaredMimeType("http://h/play?id=1", "ism")).isNull()
+    }
+
+    @Test
     fun `an unrecognised stream with a guessed type is retried once as HLS`() {
         assertThat(
             StreamFormat.recoveryFor(PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, null, null),

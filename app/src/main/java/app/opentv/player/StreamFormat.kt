@@ -48,8 +48,20 @@ internal object StreamFormat {
      * HLS is declared when the path ends in `.m3u8` or a query parameter asks for it
      * (`?type=m3u8`, `output=hls`, `extension=m3u8`), which is how Xtream-style panels and
      * proxies spell it when the path itself has no extension.
+     *
+     * DASH is declared when the playlist says so ([StreamSpec.manifestType]) and the address
+     * doesn't say otherwise. A server that hands out manifests at an address like `/live/mpd/143`,
+     * as JioTV Go does, gives Media3 nothing else to go by. Other types aren't taken at the
+     * playlist's word: a stream that turns out to be HLS is found out by [recoveryFor].
      */
-    fun declaredMimeType(url: String): String? = if (isHls(url)) MimeTypes.APPLICATION_M3U8 else null
+    fun declaredMimeType(url: String, manifestType: String? = null): String? = when {
+        isHls(url) -> MimeTypes.APPLICATION_M3U8
+        manifestType.equals(MANIFEST_DASH, ignoreCase = true) -> MimeTypes.APPLICATION_MPD
+        else -> null
+    }
+
+    /** DASH, as Kodi's `inputstream.adaptive.manifest_type` names it. */
+    const val MANIFEST_DASH = "mpd"
 
     /** The address says it is an HLS playlist, by its path or by a format parameter. */
     fun isHls(url: String): Boolean {

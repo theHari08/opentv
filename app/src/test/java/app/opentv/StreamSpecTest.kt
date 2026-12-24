@@ -81,6 +81,47 @@ class StreamSpecTest {
         assertThat(spec.licenseKey).isEqualTo("https://licence.example.com/wv?id=1")
     }
 
+    /** The way JioTV Go writes its playlist: DASH at an address that doesn't show it, then plain HLS. */
+    @Test
+    fun `a KODIPROP manifest type reaches a stream whose address doesn't show it`() {
+        val playlist = """
+            #EXTM3U x-tvg-url="https://tv.example.com/epg.xml.gz"
+            #EXTINF:-1 tvg-id="143" tvg-name="Some News" group-title="News", Some News
+            #KODIPROP:inputstream=inputstream.adaptive
+            #KODIPROP:inputstream.adaptive.manifest_type=mpd
+            #KODIPROP:inputstream.adaptive.license_type=com.widevine.alpha
+            #KODIPROP:inputstream.adaptive.license_key=https://tv.example.com/live/key/143
+            https://tv.example.com/live/mpd/143
+            #EXTINF:-1 tvg-id="182" tvg-name="Other News" group-title="News", Other News
+            https://tv.example.com/live/182.m3u8
+        """.trimIndent()
+
+        val channels = M3uParser.parse(playlist, sourceId = 1).channels
+        val spec = StreamSpec.parse(channels[0].streamUrl)
+
+        assertThat(spec.url).isEqualTo("https://tv.example.com/live/mpd/143")
+        assertThat(spec.manifestType).isEqualTo("mpd")
+        assertThat(spec.isWidevine).isTrue()
+        assertThat(spec.licenseUrl).isEqualTo("https://tv.example.com/live/key/143")
+        // It is for OpenTV alone, and never sent to a server.
+        assertThat(spec.requestHeaders("UA")).containsExactly("User-Agent", "UA")
+        assertThat(spec.licenseRequestHeaders).isEmpty()
+        assertThat(StreamSpec.parse(spec.encode())).isEqualTo(spec)
+        // Nothing carries over to the next channel.
+        assertThat(channels[1].streamUrl).isEqualTo("https://tv.example.com/live/182.m3u8")
+    }
+
+    @Test
+    fun `a manifest type that says nothing new leaves the URL as it was`() {
+        fun urlOf(type: String, url: String) = M3uParser.parse(
+            "#EXTM3U\n#KODIPROP:inputstream.adaptive.manifest_type=$type\n#EXTINF:-1,Some News\n$url", sourceId = 1,
+        ).channels.single().streamUrl
+
+        assertThat(urlOf("mpd", "https://example.com/a.mpd?token=x")).isEqualTo("https://example.com/a.mpd?token=x")
+        assertThat(urlOf("hls", "https://example.com/play?id=1")).isEqualTo("https://example.com/play?id=1")
+        assertThat(StreamSpec.parse(urlOf("mpd", "https://example.com/play?id=1")).manifestType).isEqualTo("mpd")
+    }
+
     @Test
     fun `encode and parse round-trip values with separators in them`() {
         val spec = StreamSpec(
